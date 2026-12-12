@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Área da Raíssa — Agendamentos</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #fff;
+      color: #333;
+    }
+    header {
+      background-color: #fff;
+      color: #D9B030;
+      text-align: center;
+      padding: 30px 20px 10px;
+    }
+    header h1 {
+      font-size: 1.8em;
+      margin: 0;
+    }
+    header p {
+      font-size: 1.1em;
+      margin: 10px 0;
+    }
+    main {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h2 {
+      color: #D9B030;
+      text-align: center;
+      margin: 30px 0 10px;
+    }
+    label {
+      display: block;
+      margin: 12px 0 4px;
+      font-weight: bold;
+    }
+    input, select, button {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1em;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    button {
+      background-color: #8B690D;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    button.sec {
+      background-color: #D9B030;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .card {
+      border: 1px solid #eee;
+      border-radius: 10px;
+      padding: 12px;
+      margin: 10px 0;
+    }
+    .card .row {
+      margin: 2px 0;
+    }
+    .badge {
+      display: inline-block;
+      background-color: #D9B030;
+      color: #fff;
+      border-radius: 12px;
+      padding: 2px 10px;
+      font-size: 0.85em;
+    }
+    .badge.blocked {
+      background-color: #999;
+    }
+    .card button {
+      width: auto;
+      padding: 6px 14px;
+      margin-top: 8px;
+    }
+    #msg, #msg2 {
+      color: #8B690D;
+      text-align: center;
+      min-height: 1.2em;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Área da Raíssa</h1>
+    <p>Agendamentos — Alto Padrão</p>
+  </header>
+  <main>
+    <div id="login">
+      <label for="senha">Senha:</label>
+      <input type="password" id="senha" autocomplete="current-password" />
+      <button id="btn-entrar">Entrar</button>
+      <p id="msg"></p>
+    </div>
+
+    <div id="painel" class="hidden">
+      <label for="mes">Mês:</label>
+      <input type="month" id="mes" />
+      <button id="btn-carregar" class="sec">Carregar agendamentos</button>
+      <div id="lista"></div>
+
+      <h2>Bloquear um horário</h2>
+      <label for="b-data">Data:</label>
+      <input type="date" id="b-data" />
+      <label for="b-hora">Horário:</label>
+      <select id="b-hora">
+        <option value="08:30">08:30</option>
+        <option value="10:30">10:30</option>
+        <option value="13:30">13:30</option>
+        <option value="15:30">15:30</option>
+        <option value="17:30">17:30</option>
+        <option value="19:30">19:30</option>
+      </select>
+      <label for="b-motivo">Motivo (opcional):</label>
+      <input type="text" id="b-motivo" placeholder="Ex.: folga, compromisso" />
+      <button id="btn-bloquear">Bloquear horário</button>
+      <p id="msg2"></p>
+
+      <button id="btn-sair" class="sec">Sair</button>
+    </div>
+  </main>
+
+  <script>
+    var senha = '';
+
+    function mostrarMsg(id, texto) {
+      document.getElementById(id).textContent = texto;
+    }
+
+    function formatarData(iso) {
+      var partes = iso.split('-');
+      return partes[2] + '/' + partes[1] + '/' + partes[0];
+    }
+
+    async function chamar(action, extra) {
+      var resp = await fetch('/.netlify/functions/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ action: action, password: senha }, extra || {}))
+      });
+      var data = await resp.json().catch(function () { return {}; });
+      if (resp.status === 401) throw new Error('Senha incorreta.');
+      if (!resp.ok) throw new Error(data.error || 'Erro no servidor.');
+      return data;
+    }
+
+    async function carregar() {
+      var mes = document.getElementById('mes').value;
+      if (!mes) return;
+      mostrarMsg('msg', '');
+      var data = await chamar('list', { month: mes });
+      var lista = document.getElementById('lista');
+      lista.innerHTML = '';
+      if (!data.items || data.items.length === 0) {
+        lista.innerHTML = '<p style="text-align:center;">Nenhum agendamento neste mês.</p>';
+        return;
+      }
+      data.items.forEach(function (item) {
+        var card = document.createElement('div');
+        card.className = 'card';
+        var badge = item.type === 'blocked'
+          ? '<span class="badge blocked">Bloqueado</span>'
+          : '<span class="badge">Agendamento</span>';
+        var html = '<div class="row"><strong>' + formatarData(item.date) + ' — ' + item.time + '</strong> ' + badge + '</div>';
+        if (item.type === 'booking') {
+          html += '<div class="row">Cliente: ' + escapeHtml(item.name || '') + '</div>';
+          html += '<div class="row">WhatsApp: ' + escapeHtml(item.phone || '') + '</div>';
+          html += '<div class="row">Procedimento: ' + escapeHtml(item.service || '') + '</div>';
+          if (item.coupon) html += '<div class="row">Cupom: ' + escapeHtml(item.coupon) + '</div>';
+        } else if (item.reason) {
+          html += '<div class="row">Motivo: ' + escapeHtml(item.reason) + '</div>';
+        }
+        card.innerHTML = html;
+        var btn = document.createElement('button');
+        btn.textContent = 'Cancelar / Liberar';
+        btn.addEventListener('click', async function () {
+          if (!confirm('Liberar o horário ' + formatarData(item.date) + ' às ' + item.time + '?')) return;
+          try {
+            await chamar('cancel', { date: item.date, time: item.time });
+            carregar();
+          } catch (e) {
+            mostrarMsg('msg', e.message);
+          }
+        });
+        card.appendChild(btn);
+        lista.appendChild(card);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    document.getElementById('btn-entrar').addEventListener('click', async function () {
+      senha = document.getElementById('senha').value;
+      mostrarMsg('msg', '');
+      try {
+        document.getElementById('mes').value = new Date().toISOString().slice(0, 7);
+        await carregar();
+        document.getElementById('login').classList.add('hidden');
+        document.getElementById('painel').classList.remove('hidden');
+      } catch (e) {
+        mostrarMsg('msg', e.message);
+        senha = '';
+      }
+    });
+
+    document.getElementById('btn-carregar').addEventListener('click', function () {
+      carregar().catch(function (e) { mostrarMsg('msg', e.message); });
+    });
+
+    document.getElementById('btn-bloquear').addEventListener('click', async function () {
+      var data = document.getElementById('b-data').value;
+      var hora = document.getElementById('b-hora').value;
+      var motivo = document.getElementById('b-motivo').value.trim();
+      mostrarMsg('msg2', '');
+      if (!data) {
+        mostrarMsg('msg2', 'Escolha a data.');
+        return;
+      }
+      try {
+        await chamar('block', { date: data, time: hora, reason: motivo });
+        mostrarMsg('msg2', 'Horário bloqueado.');
+        document.getElementById('b-motivo').value = '';
+        carregar();
+      } catch (e) {
+        mostrarMsg('msg2', e.message === 'booked' ? 'Esse horário já tem um agendamento.' : e.message);
+      }
+    });
+
+    document.getElementById('btn-sair').addEventListener('click', function () {
+      senha = '';
+      document.getElementById('senha').value = '';
+      document.getElementById('lista').innerHTML = '';
+      document.getElementById('painel').classList.add('hidden');
+      document.getElementById('login').classList.remove('hidden');
+    });
+  </script>
+</body>
+</html>
