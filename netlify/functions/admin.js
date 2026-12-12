@@ -78,7 +78,8 @@ exports.handler = async (event) => {
         for (const { key } of blobs) {
           const data = await store.get(key, { type: 'json' });
           const parts = key.split(':');
-          items.push({ date: parts[1], time: parts[2], type, ...(data || {}) });
+          // O horário tem ":" dentro ("08:30"), então junta tudo depois da data.
+          items.push({ date: parts[1], time: parts.slice(2).join(':'), type, ...(data || {}) });
         }
       }
       items.sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));

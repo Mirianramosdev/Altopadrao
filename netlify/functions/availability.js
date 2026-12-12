@@ -41,7 +41,8 @@ exports.handler = async (event) => {
       for (const { key } of blobs) {
         const parts = key.split(':');
         const date = parts[1];
-        const time = parts[2];
+        // O horário tem ":" dentro ("08:30"), então junta tudo depois da data.
+        const time = parts.slice(2).join(':');
         if (!date || !time) continue;
         if (!taken[date]) taken[date] = [];
         if (!taken[date].includes(time)) taken[date].push(time);
