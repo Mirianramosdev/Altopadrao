@@ -80,6 +80,7 @@ opções.
   no sistema.** A Raíssa vai avisar as clientes (stories/mensagem) para
   agendarem novamente pelo site, ou pode bloquear os horários já
   confirmados direto na área dela (`/admin.html`).
+- **As functions usam o formato Lambda (`exports.handler`)**: nesse modo o ambiente do Blobs não vem configurado sozinho — é preciso chamar `connectLambda(event)` antes do `getStore`, senão dá `MissingBlobsEnvironmentError`. É por isso que as functions abrem o store com `openStore(event)` e não com `getStore('agendamentos')` direto.
 - A verificação "horário livre?" seguida da gravação não é atômica:
   existe uma janela mínima de corrida se duas clientes reservarem o
   mesmo horário no mesmo instante. Para o volume deste salão é
