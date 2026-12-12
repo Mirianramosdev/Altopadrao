@@ -196,10 +196,10 @@
         <option value="Pedicure">Pedicure</option>
         <option value="Alongamento de Unhas">Alongamento de Unhas</option>
         <option value="Decoração">Decoração</option>
-        <option value="Manutenção">Manutenção Simples (R$85,00)</option>
-         <option value="Manutenção">Manutenção Decorada (R$90,00)</option>
-        <option value="Postiça Realista">Postiça Realista (R$55,00)</option>
-         <option value="Postiça Realista">Soft Gel (R$90,00)</option>
+        <option value="Manutenção Simples (R$85,00)">Manutenção Simples (R$85,00)</option>
+         <option value="Manutenção Decorada (R$90,00)">Manutenção Decorada (R$90,00)</option>
+        <option value="Postiça Realista (R$55,00)">Postiça Realista (R$55,00)</option>
+         <option value="Soft Gel (R$90,00)">Soft Gel (R$90,00)</option>
         <option value="Remoção">Remoção (R$30,00)</option>
         <option value="Reconstrução">Reconstrução de unhas do pé</option>
         <option value="Esmaltação em gel (Pé)">Esmaltação em Gel Pé (R$60,00)</option>
@@ -219,7 +219,60 @@
   </section>
 
  <script>
-  function enviarWhatsApp(event) {
+  // --- Bloqueio de horários (back-end) ---
+  // A disponibilidade vem de /.netlify/functions/availability e a reserva
+  // é feita em /.netlify/functions/book antes de ir para o WhatsApp.
+  var disponibilidadeCache = {}; // mês (AAAA-MM) -> { "AAAA-MM-DD": ["08:30", ...] }
+
+  // Data mínima: hoje (data local do navegador). Não permite agendar no passado.
+  (function () {
+    document.getElementById('data').min = new Date().toLocaleDateString('en-CA'); // AAAA-MM-DD
+  })();
+
+  // Guarda o texto original de cada opção de horário (para recolocar ao liberar).
+  (function () {
+    var select = document.getElementById('horario');
+    for (var i = 0; i < select.options.length; i++) {
+      select.options[i].setAttribute('data-original', select.options[i].text);
+    }
+  })();
+
+  // Busca os horários ocupados do mês e desabilita os já reservados/bloqueados.
+  async function atualizarDisponibilidade(forcar) {
+    var dataInput = document.getElementById('data');
+    var select = document.getElementById('horario');
+    var data = dataInput.value;
+    if (!data) return;
+    var mes = data.slice(0, 7); // AAAA-MM
+    var ocupados = disponibilidadeCache[mes];
+    if (!ocupados || forcar) {
+      try {
+        var resp = await fetch('/.netlify/functions/availability?month=' + mes);
+        ocupados = await resp.json();
+        disponibilidadeCache[mes] = ocupados;
+      } catch (e) {
+        return; // sem conexão com o back-end: mantém os horários como estão
+      }
+    }
+    var doDia = ocupados[data] || [];
+    for (var i = 0; i < select.options.length; i++) {
+      var opt = select.options[i];
+      if (!opt.value) continue;
+      var ocupado = doDia.indexOf(opt.value) !== -1;
+      opt.disabled = ocupado;
+      opt.text = opt.getAttribute('data-original') + (ocupado ? ' (indisponível)' : '');
+    }
+    // Se o horário escolhido ficou indisponível, limpa a seleção.
+    if (select.value && select.options[select.selectedIndex].disabled) {
+      select.value = '';
+    }
+  }
+
+  document.getElementById('data').addEventListener('change', function () {
+    atualizarDisponibilidade(false);
+  });
+
+  async function enviarWhatsApp(event) {
     event.preventDefault(); // Impede o envio tradicional do formulário
 
     const nome = document.getElementById('nome').value;
@@ -229,6 +282,33 @@
     const telefone = document.getElementById('telefone').value;
     const cupom = document.getElementById('cupom').value.trim();
 
+    // 1) Reserva o horário no back-end antes de ir para o WhatsApp.
+    var botao = event.target.querySelector('button[type="submit"]');
+    if (botao) botao.disabled = true;
+    try {
+      var resp = await fetch('/.netlify/functions/book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: data, time: hora, name: nome, phone: telefone, service: procedimento, coupon: cupom })
+      });
+      if (resp.status === 409) {
+        alert('Esse horário acabou de ser reservado por outra cliente. Escolha outro horário.');
+        delete disponibilidadeCache[data.slice(0, 7)];
+        await atualizarDisponibilidade(true);
+        return;
+      }
+      if (!resp.ok) {
+        alert('Não foi possível confirmar o agendamento. Tente novamente.');
+        return;
+      }
+    } catch (e) {
+      alert('Não foi possível confirmar o agendamento. Verifique sua conexão e tente novamente.');
+      return;
+    } finally {
+      if (botao) botao.disabled = false;
+    }
+
+    // 2) Horário reservado: segue para o WhatsApp como antes.
     let mensagem = `Olá, Raíssa! Gostaria de agendar um horário:%0A%0A`;
     mensagem += `🧍‍♀️ Nome: ${nome}%0A`;
     mensagem += `📅 Data: ${data}%0A`;
@@ -242,7 +322,7 @@
 
     const numeroRaissa = "5579998907871";
     const url = `https://wa.me/${numeroRaissa}?text=${mensagem}`;
-    
+
     window.location.href = url; // substitui window.open por uma navegação direta
   }
 </script>
