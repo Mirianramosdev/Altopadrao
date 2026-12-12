@@ -229,15 +229,19 @@
     document.getElementById('data').min = new Date().toLocaleDateString('en-CA'); // AAAA-MM-DD
   })();
 
-  // Guarda o texto original de cada opção de horário (para recolocar ao liberar).
+  // Guarda todos os horários possíveis (para remontar a lista só com os livres).
+  var todosHorarios = [];
   (function () {
     var select = document.getElementById('horario');
     for (var i = 0; i < select.options.length; i++) {
-      select.options[i].setAttribute('data-original', select.options[i].text);
+      if (select.options[i].value) {
+        todosHorarios.push({ value: select.options[i].value, text: select.options[i].text });
+      }
     }
   })();
 
-  // Busca os horários ocupados do mês e desabilita os já reservados/bloqueados.
+  // Busca os horários ocupados do mês e tira da lista os já
+  // reservados/bloqueados: quem chega depois nem vê o horário ocupado.
   async function atualizarDisponibilidade(forcar) {
     var dataInput = document.getElementById('data');
     var select = document.getElementById('horario');
@@ -255,17 +259,23 @@
       }
     }
     var doDia = ocupados[data] || [];
-    for (var i = 0; i < select.options.length; i++) {
-      var opt = select.options[i];
-      if (!opt.value) continue;
-      var ocupado = doDia.indexOf(opt.value) !== -1;
-      opt.disabled = ocupado;
-      opt.text = opt.getAttribute('data-original') + (ocupado ? ' (indisponível)' : '');
-    }
-    // Se o horário escolhido ficou indisponível, limpa a seleção.
-    if (select.value && select.options[select.selectedIndex].disabled) {
-      select.value = '';
-    }
+    var livres = todosHorarios.filter(function (h) { return doDia.indexOf(h.value) === -1; });
+    var escolhido = select.value;
+    select.innerHTML = '';
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.text = livres.length
+      ? 'Selecione um horário'
+      : 'Todos os horários deste dia já foram reservados';
+    select.appendChild(placeholder);
+    livres.forEach(function (h) {
+      var opt = document.createElement('option');
+      opt.value = h.value;
+      opt.text = h.text;
+      select.appendChild(opt);
+    });
+    // Mantém a escolha se o horário continua livre; senão volta ao início.
+    select.value = livres.some(function (h) { return h.value === escolhido; }) ? escolhido : '';
   }
 
   document.getElementById('data').addEventListener('change', function () {

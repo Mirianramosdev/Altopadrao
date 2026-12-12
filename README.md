@@ -24,7 +24,9 @@ opções.
 
 - `index.html` — cópia do `index-original.html` com as mudanças mínimas:
   data mínima = hoje; ao escolher a data, busca a disponibilidade e
-  desabilita os horários ocupados (com "(indisponível)"); ao enviar,
+  tira da lista os horários ocupados (quem chega depois nem vê o
+  horário já reservado; se o dia estiver cheio, mostra "Todos os
+  horários deste dia já foram reservados"); ao enviar,
   reserva o horário no back-end antes de ir para o WhatsApp; se o
   horário foi pego nesse meio tempo, avisa e não redireciona. Também
   corrige o bug dos valores duplicados: "Manutenção Simples" /
