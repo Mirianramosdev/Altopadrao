@@ -3,7 +3,24 @@
 // Reserva o horário (grava booking:AAAA-MM-DD:HH:MM no store
 // "agendamentos" do Netlify Blobs) ou retorna 409 quando o horário já
 // está reservado ou bloqueado.
-const { getStore } = require('@netlify/blobs');
+const { connectLambda, getStore } = require('@netlify/blobs');
+
+// Abre o store do Blobs. As functions usam o formato Lambda
+// (exports.handler), e nesse modo o ambiente do Blobs não vem
+// configurado sozinho: é preciso chamar connectLambda(event) antes
+// do getStore, senão dá MissingBlobsEnvironmentError.
+function openStore(event) {
+  if (event && event.blobs) {
+    connectLambda(event);
+    return getStore('agendamentos');
+  }
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_PAT;
+  if (siteID && token) {
+    return getStore({ name: 'agendamentos', siteID, token });
+  }
+  return getStore('agendamentos');
+}
 
 const TIMES = ['08:30', '10:30', '13:30', '15:30', '17:30', '19:30'];
 
@@ -62,7 +79,7 @@ exports.handler = async (event) => {
   }
 
   try {
-    const store = getStore('agendamentos');
+    const store = openStore(event);
     const bookingKey = `booking:${date}:${time}`;
     const blockedKey = `blocked:${date}:${time}`;
     const [existingBooking, existingBlock] = await Promise.all([

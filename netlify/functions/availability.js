@@ -2,7 +2,24 @@
 // Retorna { "YYYY-MM-DD": ["08:30", ...], ... } com os horários ocupados
 // (reservados E bloqueados manualmente) daquele mês, lidos do store
 // "agendamentos" do Netlify Blobs.
-const { getStore } = require('@netlify/blobs');
+const { connectLambda, getStore } = require('@netlify/blobs');
+
+// Abre o store do Blobs. As functions usam o formato Lambda
+// (exports.handler), e nesse modo o ambiente do Blobs não vem
+// configurado sozinho: é preciso chamar connectLambda(event) antes
+// do getStore, senão dá MissingBlobsEnvironmentError.
+function openStore(event) {
+  if (event && event.blobs) {
+    connectLambda(event);
+    return getStore('agendamentos');
+  }
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_PAT;
+  if (siteID && token) {
+    return getStore({ name: 'agendamentos', siteID, token });
+  }
+  return getStore('agendamentos');
+}
 
 const json = (statusCode, body) => ({
   statusCode,
@@ -16,7 +33,7 @@ exports.handler = async (event) => {
     if (!/^\d{4}-\d{2}$/.test(month)) {
       return json(400, { ok: false, error: 'month must be YYYY-MM' });
     }
-    const store = getStore('agendamentos');
+    const store = openStore(event);
     const taken = {};
     // As chaves são booking:AAAA-MM-DD:HH:MM e blocked:AAAA-MM-DD:HH:MM.
     for (const prefix of [`booking:${month}`, `blocked:${month}`]) {

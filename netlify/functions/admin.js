@@ -5,7 +5,24 @@
 //   list   { month: "AAAA-MM" }        -> agendamentos + bloqueios do mês
 //   cancel { date: "AAAA-MM-DD", time } -> libera o horário
 //   block  { date, time, reason }       -> bloqueia um horário manualmente
-const { getStore } = require('@netlify/blobs');
+const { connectLambda, getStore } = require('@netlify/blobs');
+
+// Abre o store do Blobs. As functions usam o formato Lambda
+// (exports.handler), e nesse modo o ambiente do Blobs não vem
+// configurado sozinho: é preciso chamar connectLambda(event) antes
+// do getStore, senão dá MissingBlobsEnvironmentError.
+function openStore(event) {
+  if (event && event.blobs) {
+    connectLambda(event);
+    return getStore('agendamentos');
+  }
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_PAT;
+  if (siteID && token) {
+    return getStore({ name: 'agendamentos', siteID, token });
+  }
+  return getStore('agendamentos');
+}
 
 const TIMES = ['08:30', '10:30', '13:30', '15:30', '17:30', '19:30'];
 
@@ -44,9 +61,9 @@ exports.handler = async (event) => {
   }
 
   const action = body.action;
-  const store = getStore('agendamentos');
 
   try {
+    const store = openStore(event);
     if (action === 'list') {
       const month = String(body.month || '').trim();
       if (!/^\d{4}-\d{2}$/.test(month)) {
